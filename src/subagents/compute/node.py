@@ -5,10 +5,10 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
 
-from src.agent.state import State
-from src.agent.sub_agent.prompts import SUBAGENT_PROMPT
-from src.agent.tools import get_weather, query_note, tavily_search
-from src.agent.utils import load_chat_model
+from src.state import State
+from src.subagents.compute.prompts import SUBAGENT_PROMPT
+from src.tools.tools import get_weather, query_note
+from langchain_openai import ChatOpenAI
 
 
 async def subagent_call_model(state: State) -> Command[Literal["sub_tools", "__end__"]]:
@@ -22,10 +22,11 @@ async def subagent_call_model(state: State) -> Command[Literal["sub_tools", "__e
         ]
     )
 
-    model = load_chat_model(model_name="deepseek-chat", model_provider="deepseek")
-    model.bind_tools([get_weather, query_note])
+    model = ChatOpenAI(model="deepseek-chat", base_url="https://api.deepseek.com",
+                       api_key="sk-ab5f46c13ce245d086003acd15688ce1")
+    bind_model = model.bind_tools([get_weather, query_note])
 
-    chain = prompt | model
+    chain = prompt | bind_model
     task_messages = state["task_messages"] if "task_messages" in state else []
 
     now_task_message_index = (
@@ -36,7 +37,6 @@ async def subagent_call_model(state: State) -> Command[Literal["sub_tools", "__e
 
     notes = state["note"] if "note" in state else {}
 
-    print("debug")
     response = await chain.ainvoke(
         {
             "placeholder": messages,
@@ -46,7 +46,6 @@ async def subagent_call_model(state: State) -> Command[Literal["sub_tools", "__e
             "user_requirement": state["messages"][0].content,
         }
     )
-    print("lcb")
     print(response.content)
 
     if (
@@ -59,7 +58,6 @@ async def subagent_call_model(state: State) -> Command[Literal["sub_tools", "__e
             update={"task_messages": [response]},
         )
 
-    print("end")
     return Command(
         goto="__end__",
         update={

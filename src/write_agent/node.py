@@ -2,21 +2,21 @@ import asyncio
 from typing import cast
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate
-from src.agent.state import State
-from src.agent.tools import write_note
-from src.agent.utils import load_chat_model
-from src.agent.write_agent.prompts import SUMMARY_PROMPT, WRITE_PROMPT
+from src.state import State
+from src.tools.tools import write_note
+from src.write_agent.prompts import SUMMARY_PROMPT, WRITE_PROMPT
 from langgraph.prebuilt import ToolNode
+from langchain_openai import ChatOpenAI
 
 
 async def write(state: State):
     task_messages = state["task_messages"] if "task_messages" in state else []
 
-    write_model = load_chat_model(
-        model_name="deepseek-chat", model_provider="deepseek"
-    ).bind_tools([write_note], tool_choice="write_note")
+    write_model = ChatOpenAI(model="deepseek-chat", base_url="https://api.deepseek.com",
+                       api_key="sk-ab5f46c13ce245d086003acd15688ce1").bind_tools([write_note], tool_choice="write_note")
 
-    summary_model = load_chat_model(model_name="deepseek-chat", model_provider="deepseek")
+    summary_model = ChatOpenAI(model="deepseek-chat", base_url="https://api.deepseek.com",
+                       api_key="sk-ab5f46c13ce245d086003acd15688ce1")
 
     chain1 = ChatPromptTemplate.from_template(WRITE_PROMPT) | write_model
     chain2 = ChatPromptTemplate.from_template(SUMMARY_PROMPT) | summary_model
@@ -34,9 +34,7 @@ async def write(state: State):
     result2 = await task2
 
     response = cast(AIMessage, result1)
-    print(response.content)
     summary = cast(AIMessage, result2)
-    print(summary.content)
 
     file_name = response.tool_calls[0]["args"]["file_name"]
 
